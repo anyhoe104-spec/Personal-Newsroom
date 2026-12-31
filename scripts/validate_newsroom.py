@@ -6,7 +6,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from newsroom_config import category_keys, state_path
+from newsroom_config import category_keys, minimum_articles_per_category, state_path
 from newsroom_logging import get_logger
 
 
@@ -119,12 +119,15 @@ def validate() -> int:
     if not INDEX_PATH.exists():
         errors.append(f"Missing {INDEX_PATH}")
 
+    minimum = minimum_articles_per_category()
     for category in category_keys():
         displayed = category_counts.get(category, 0)
         fallback = fallback_counts.get(category, 0)
         LOG.info(f"[validation_summary] {category}: displayed={displayed}, fallback={fallback}")
-        if displayed != 10:
+        if minimum is None and displayed != 10:
             errors.append(f"{category} displayed={displayed}; expected 10")
+        elif minimum is not None and not minimum <= displayed <= 10:
+            errors.append(f"{category} displayed={displayed}; expected {minimum}-10")
         metrics = category_quality_metrics(articles, category)
         LOG.info(
             f"[quality_metrics] {category}: real_articles={metrics['real_articles']}, "

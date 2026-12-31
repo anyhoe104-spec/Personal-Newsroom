@@ -145,6 +145,27 @@ def category_keys() -> tuple[str, ...]:
     return keys or DEFAULT_CATEGORY_KEYS
 
 
+ARTICLES_PER_CATEGORY = 10
+
+
+def minimum_articles_per_category() -> int | None:
+    """NEWSROOM_MIN_ARTICLES: publish short categories instead of padding them.
+
+    Unset keeps the original behaviour: a category short of 10 real articles is
+    filled with sample placeholders. Set (1-10), a short category keeps only its
+    real articles and validation accepts it while it has at least this many.
+    Production sets it so a slow news day, such as the year-end lull that left
+    the egg category at 7 on 2026-12-30, still publishes.
+    """
+    raw = os.getenv("NEWSROOM_MIN_ARTICLES", "").strip()
+    if not raw:
+        return None
+    value = int(raw)
+    if not 1 <= value <= ARTICLES_PER_CATEGORY:
+        raise ValueError(f"NEWSROOM_MIN_ARTICLES must be between 1 and {ARTICLES_PER_CATEGORY}: {raw}")
+    return value
+
+
 def feed_bundle() -> dict[str, str]:
     """Parse ``GOOGLE_ALERT_FEEDS`` into a name-to-URL mapping.
 
