@@ -21,6 +21,7 @@ from newsroom_config import (
     category_profile,
     category_settings,
     config_path,
+    minimum_articles_per_category,
     describe_unresolved_source,
     log_config_locations,
     source_with_resolved_url,
@@ -1661,6 +1662,23 @@ def filter_category_articles(category_key: str, articles: list[dict]) -> list[di
     return relevant
 
 
+def complete_category(category_key: str, category: dict, articles: list[dict]) -> list[dict]:
+    """Return the category's articles, padded with samples only in legacy mode."""
+    if len(articles) >= 10:
+        return articles
+    minimum = minimum_articles_per_category()
+    if minimum is not None:
+        LOG.warning(
+            f"[short] {category_key} / {category['label']}: {len(articles)} real articles "
+            f"(minimum {minimum}); publishing without sample placeholders"
+        )
+        return articles
+    missing = 10 - len(articles)
+    LOG.warning(f"[fallback] {category_key} / {category['label']}: adding {missing} sample articles")
+    RUN_STATS["fallback_by_category"][category_key] = RUN_STATS["fallback_by_category"].get(category_key, 0) + missing
+    return articles + sample_articles(category_key, category["label"], missing, category.get("focus", ""))
+
+
 def main() -> None:
     log_config_locations()
     sources = normalized_categories(load_yaml(SOURCES_PATH))
@@ -1681,11 +1699,7 @@ def main() -> None:
                 record_source_result(category_key, source, 0, summarize_exception(exc))
                 continue
         category_articles = filter_category_articles(category_key, category_articles)
-        if len(category_articles) < 10:
-            missing = 10 - len(category_articles)
-            LOG.warning(f"[fallback] {category_key} / {category['label']}: adding {missing} sample articles")
-            RUN_STATS["fallback_by_category"][category_key] = RUN_STATS["fallback_by_category"].get(category_key, 0) + missing
-            category_articles.extend(sample_articles(category_key, category["label"], missing, category.get("focus", "")))
+        category_articles = complete_category(category_key, category, category_articles)
         for article in category_articles:
             seen_key = f"{article['category']}:{article['id']}"
             if seen_key in seen:
